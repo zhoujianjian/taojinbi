@@ -316,7 +316,8 @@ def open_coin_page():
 
         hit = label_pos(items, "领淘金币")
         if hit:
-            tap(hit[0], hit[1] - COIN_ICON_OFFSET, "领淘金币图标")
+            # 点「领淘金币」文字标签中心（实测图标在文字上方，点文字本身整块可点击区即可进页）
+            tap(hit[0], hit[1], "领淘金币图标")
             for _ in range(6):            # 淘金币页加载慢，最多等 18 秒
                 time.sleep(3)
                 items = dismiss(screen())

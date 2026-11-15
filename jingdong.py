@@ -336,41 +336,37 @@ def open_all_tasks():
     if is_task_page(items):
         return items
     if is_bean_page(items):
-        scroll_top(2)
-        time.sleep(1)
-        items = dismiss(screen_retry())
-
-    hit = find(items, "全部任务")
-    if not hit:
-        log("  找不到「全部任务」")
+        hit = find(items, "全部任务")
+        if not hit:
+            # 「全部任务」入口在右下（1080x2400 实测约 944,803），OCR 漏识时兜底
+            hit = (944, 803, "全部任务")
+        tap(hit[0], hit[1], "全部任务")
+        for _ in range(3):
+            time.sleep(3)
+            items = dismiss(screen_retry())
+            if is_task_page(items):
+                return items
+        log("  点了「全部任务」但列表没出来")
         return None
-
-    tap(hit[0], hit[1], "全部任务")
-    for _ in range(3):
-        time.sleep(3)
-        items = dismiss(screen_retry())
-        if is_task_page(items):
-            return items
-    log("  点了「全部任务」但列表没出来")
+    log("  不在京豆页，重新导航")
+    if open_bean_page():
+        return open_all_tasks()
     return None
 
 
 def back_to_task_page():
     """回到任务列表；绝不再连着盲按返回键"""
-    for _ in range(2):
+    for _ in range(3):
         items = dismiss(screen_retry())
         if is_task_page(items):
             return items
         if is_bean_page(items):
-            scroll_top(2)
-            time.sleep(1)
-            items = dismiss(screen_retry())
             hit = find(items, "全部任务")
-            if hit:
-                tap(hit[0], hit[1], "全部任务")
-                time.sleep(4)
-                continue
-            return items
+            if not hit:
+                hit = (944, 803, "全部任务")
+            tap(hit[0], hit[1], "全部任务")
+            time.sleep(4)
+            continue
         back(1, 2.2)
 
     items = dismiss(screen_retry())

@@ -284,7 +284,10 @@ def dismiss(items):
 
 
 def is_coin_page(items):
-    return bool(find(items, "赚更多金币", "明日领", "回日常版", "后天", "今天", "去赚金币"))
+    # 2026-11 改版后淘金币页新增「签到领金币/玩游戏/找好友」，旧关键词保留兜底；
+    # 注意不能用「淘金币」本身——首页「领淘金币」图标标签也含该词，会误判
+    return bool(find(items, "赚更多金币", "明日领", "回日常版", "后天", "今天",
+                     "去赚金币", "签到领金币", "玩游戏", "找好友"))
 
 
 def is_task_panel(items):
@@ -296,7 +299,23 @@ def is_task_panel(items):
 
 # ---------------- 各步骤 ----------------
 
-COIN_ICON_OFFSET = 60          # 「领淘金币」图标在文字标签上方约 60px
+# 「领淘金币」图标相对文字标签的偏移不固定，实测过 0 / 90 / 180 三种：
+#   2026-11-15 点文字中心 (361,477) 可进；
+#   2026-11-23 09:42 点 (361,387)=中心-90 可进；
+#   同日 08:16 点 (361,477) 连试 2 次都失败（当时 OCR 把标签读到 y=567）。
+# 首页有无活动 banner 会让整排图标上下浮动，OCR 行合并方式也会让中心跳动。
+# 故不赌单一偏移，按可信度逐个尝试，点完立即验证。
+COIN_ICON_OFFSETS = (90, 0, 60, 120, 180)
+
+
+def coin_entry_candidates(items):
+    """返回首页「领淘金币」入口的候选点击坐标 [(x, y, 说明), ...]"""
+    hit = label_pos(items, "领淘金币")
+    if not hit:
+        return []
+    x, y = hit[0], hit[1]
+    return [(x, y - off, "领淘金币(中心上%d)" % off)
+            for off in COIN_ICON_OFFSETS if y - off > 200]
 
 
 def open_coin_page():
@@ -308,27 +327,35 @@ def open_coin_page():
         scroll_top()
         return True
 
-    for attempt in range(4):
+    for attempt in range(3):
         if is_task_panel(items):          # 上次残留的任务面板，先关掉
             back(1, 2)
             items = dismiss(screen())
             continue
 
-        hit = label_pos(items, "领淘金币")
-        if hit:
-            # 点「领淘金币」文字标签中心（实测图标在文字上方，点文字本身整块可点击区即可进页）
-            tap(hit[0], hit[1], "领淘金币图标")
-            for _ in range(6):            # 淘金币页加载慢，最多等 18 秒
-                time.sleep(3)
-                items = dismiss(screen())
-                if is_coin_page(items):
-                    log("  已进入淘金币页")
-                    scroll_top()
-                    time.sleep(1)
-                    return True
-            log("  点了图标没进去，重试")
-            continue
+        # 依次尝试多个候选位置：每次点完立刻验证，跳飞了就退回首页继续
+        for x, y, tag in coin_entry_candidates(items):
+            tap(x, y, tag)
+            time.sleep(3)
+            now = dismiss(screen())
+            if is_coin_page(now):
+                log("  已进入淘金币页")
+                scroll_top()
+                time.sleep(1)
+                return True
+            if label_pos(now, "领淘金币"):
+                items = now               # 还在首页，继续试下一个偏移
+                continue
+            log("  点 (%d,%d) 跳到了别的页面，返回首页" % (x, y))
+            back(1, 2.5)
+            items = dismiss(screen())
+            if not label_pos(items, "领淘金币"):
+                break
 
+        if is_coin_page(items):
+            return True
+
+        # 所有偏移都失败：兜底从「我的淘宝」tab 进
         my = find(items, "我的淘宝")
         if my:
             tap(my[0], my[1], "我的淘宝tab")
